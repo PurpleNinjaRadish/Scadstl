@@ -75,6 +75,11 @@
              align-items: center; justify-content: center; padding: 20px; }
   #confirm > div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; max-width: 420px; }
   #confirm p { margin: 0 0 14px; }
+  .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .slot { border: 1px solid var(--line); border-radius: 10px; padding: 8px 4px; text-align: center; font-size: 13px; background: #111317; }
+  .slot.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .slot i { display: block; width: 28px; height: 28px; border-radius: 50%; margin: 0 auto 4px; border: 1px solid #555; }
+  .slot small { color: var(--dim); display: block; }
   /* Keyboard open: give the editor the whole screen. */
   @media (max-height: 460px) { #out { display: none; } }
 </style>
@@ -86,6 +91,7 @@
     <select id="examples" aria-label="Examples">
       <option value="">Examples</option>
     </select>
+    <button id="models">Models</button>
     <button id="open">Open</button>
   </header>
   <div id="bar">
@@ -108,7 +114,8 @@
       <pre id="log" class="hidden"></pre>
     </div>
   </section>
-  <input id="file" type="file" accept=".scad,text/plain" class="hidden">
+  <input id="file" type="file" accept=".scad,.stl,.3mf,.zip,text/plain" class="hidden">
+  <input id="profileFile" type="file" accept=".ini,.json,.curaprofile,.cfg" class="hidden">
 
   <section id="sheet" class="hidden">
     <header>
@@ -139,7 +146,12 @@
         <select id="pSupport"><option value="off">Off</option><option value="buildplate">From the bed only</option><option value="everywhere">Everywhere</option></select>
         <label for="pBrim">Brim</label>
         <input id="pBrim" type="checkbox">
+        <label for="pScale">Scale %</label>
+        <input id="pScale" type="number" inputmode="decimal" min="1" max="1000" step="any">
+        <label>Profile</label>
+        <div class="row" style="margin:0;align-items:center"><button id="profileImport">Import…</button><button id="profileClear" class="hidden">Clear</button></div>
       </div>
+      <p id="profileMsg" class="msg"></p>
       <div class="row">
         <button id="slice" class="primary">Slice</button>
         <button id="saveGcode" disabled>Save G-code</button>
@@ -165,6 +177,15 @@
         <label for="pAfter">After upload</label>
         <select id="pAfter"><option value="start">Start printing</option><option value="upload">Only upload to SD card</option></select>
       </div>
+      <h2>AMS</h2>
+      <p class="note">Reads what is loaded in each AMS slot. Tap a slot to print from it.</p>
+      <div id="amsSlots" class="slots"></div>
+      <div class="row">
+        <button id="amsRead">Read AMS</button>
+        <button id="amsLoad" disabled>Load selected slot</button>
+        <button id="amsUnload">Unload filament</button>
+      </div>
+      <p id="amsMsg" class="msg"></p>
       <div class="row">
         <button id="find">Find printer</button>
         <button id="test">Test connection</button>
@@ -194,6 +215,8 @@
     <div class="row"><button id="confirmNo">Cancel</button><button id="confirmYes" class="primary">Start print</button></div>
   </div></div>
 
+  <script src="model-import.js"></script>
+  <script src="profiles.js"></script>
   <script src="viewer.js"></script>
   <script src="app.js"></script>
   <script src="print.js"></script>

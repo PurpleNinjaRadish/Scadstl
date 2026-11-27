@@ -500,6 +500,29 @@ final class BambuLink {
      * printer's report about that command.
      */
     Reply publish(String serial, String json, String command, int waitMs) throws IOException {
+        Pattern ours = Pattern.compile("\"command\"\\s*:\\s*\"" + Pattern.quote(command) + "\"");
+        String text = publishAndWait(serial, json,
+                t -> ours.matcher(t).find() && field(t, "result") != null, waitMs);
+        if (text == null) return new Reply(null, null);
+        return new Reply(field(text, "result").toLowerCase(), field(text, "reason"));
+    }
+
+    /**
+     * Asks the printer for its full status ("pushall") and returns the first report that
+     * carries the AMS, or null if none came within waitMs.
+     */
+    String requestStatus(String serial, int waitMs) throws IOException {
+        String json = "{\"pushing\":{\"sequence_id\":\"" + (System.currentTimeMillis() % 100000)
+                + "\",\"command\":\"pushall\",\"version\":1,\"push_target\":1}}";
+        return publishAndWait(serial, json, t -> t.contains("\"ams\""), waitMs);
+    }
+
+    /**
+     * Publishes a JSON message to device/{serial}/request and returns the first report on
+     * device/{serial}/report that `wanted` accepts, or null after waitMs.
+     */
+    private String publishAndWait(String serial, String json, java.util.function.Predicate<String> wanted, int waitMs)
+            throws IOException {
         SSLSocket s = connectOrExplain(mqttPort);
         try {
             DataInputStream in = mqttConnect(s);
@@ -519,9 +542,8 @@ final class BambuLink {
             out.write(packet(0x30, pub.toByteArray()));
             out.flush();
 
-            Pattern ours = Pattern.compile("\"command\"\\s*:\\s*\"" + Pattern.quote(command) + "\"");
             long deadline = System.currentTimeMillis() + waitMs;
-            Reply reply = new Reply(null, null);
+            String reply = null;
             while (true) {
                 long left = deadline - System.currentTimeMillis();
                 if (left <= 0) break;
@@ -547,10 +569,8 @@ final class BambuLink {
                 int start = 2 + topicLength + (((header >> 1) & 3) > 0 ? 2 : 0);
                 if (start > body.length) continue;
                 String text = new String(body, start, body.length - start, StandardCharsets.UTF_8);
-                if (!ours.matcher(text).find()) continue;
-                String result = field(text, "result");
-                if (result != null) {
-                    reply = new Reply(result.toLowerCase(), field(text, "reason"));
+                if (wanted.test(text)) {
+                    reply = text;
                     break;
                 }
             }

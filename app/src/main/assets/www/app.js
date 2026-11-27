@@ -81,16 +81,9 @@ difference() {
       } else if (m.type === "log") {
         addLog(m.text);
       } else if (m.type === "done") {
-        lastStl = new Uint8Array(m.stl);
-        if (window.PrintUI) window.PrintUI.modelChanged();
-        const tris = new DataView(m.stl).getUint32(80, true);
-        let dims = "";
-        if (viewer.ok) {
-          const info = viewer.setMesh(lastStl);
-          dims = " · " + info.size.map((v) => +v.toFixed(1)).join("×") + " mm";
-        }
+        const dims = showModel(new Uint8Array(m.stl));
         setBusy(false);
-        setStatus(tris.toLocaleString() + " triangles" + dims + " · " + (m.ms / 1000).toFixed(1) + " s");
+        setStatus(dims + " · " + (m.ms / 1000).toFixed(1) + " s");
         showTab("preview");
       } else if (m.type === "error") {
         setBusy(false);
@@ -105,6 +98,43 @@ difference() {
       addLog("ERROR: " + (e.message || "worker error"));
       showTab("log");
     };
+  }
+
+  // Shows a binary STL in the preview and makes it the model to save and print.
+  // Returns "N triangles · W×D×H mm" for the status line.
+  function showModel(stl) {
+    lastStl = stl;
+    if (window.PrintUI) window.PrintUI.modelChanged();
+    const tris = new DataView(stl.buffer, stl.byteOffset, stl.byteLength).getUint32(80, true);
+    let dims = "";
+    if (viewer.ok) {
+      const info = viewer.setMesh(lastStl);
+      dims = " · " + info.size.map((v) => +v.toFixed(1)).join("×") + " mm";
+    }
+    btnSave.disabled = rendering || !lastStl;
+    btnPrint.disabled = rendering || !lastStl;
+    return tris.toLocaleString() + " triangles" + dims;
+  }
+
+  // Opens a downloaded or picked STL / 3MF / ZIP as the current model.
+  async function openModelBytes(bytes, fileName) {
+    setStatus("Opening " + fileName + "…");
+    try {
+      const r = await ModelImport.toStl(bytes, fileName);
+      baseName = r.name || "model";
+      persist();
+      const info = showModel(r.stl);
+      setStatus(r.name + ": " + info + (r.others ? " · " + r.others + " more file(s) in the archive" : ""));
+      showTab("preview");
+    } catch (e) {
+      setStatus((e && e.message) || String(e), true);
+    }
+  }
+  // MainActivity keeps the last opened or downloaded file and serves it at /__opened.
+  async function fetchOpened() {
+    const res = await fetch("/__opened?t=" + Date.now());
+    if (!res.ok) throw new Error("The file could not be read");
+    return new Uint8Array(await res.arrayBuffer());
   }
 
   function render() {
@@ -179,6 +209,17 @@ difference() {
     printer(...args) { if (window.PrintUI) window.PrintUI.native(...args); },
     pc(...args) { if (window.PrintUI) window.PrintUI.pcNative(...args); },
     opened(name, text) { setCode(text, name); setStatus("Opened " + name); },
+    // A model or profile file is waiting at /__opened (picked, shared to the app, or downloaded
+    // in the model browser).
+    async fileReady(purpose, name) {
+      try {
+        const bytes = await fetchOpened();
+        if (purpose === "profile") { if (window.PrintUI) window.PrintUI.importProfile(bytes, name); }
+        else await openModelBytes(bytes, name);
+      } catch (e) {
+        setStatus((e && e.message) || String(e), true);
+      }
+    },
     failed(msg) { setStatus(msg, true); },
   };
 
@@ -189,10 +230,12 @@ difference() {
   btnPrint.onclick = () => window.PrintUI && window.PrintUI.open();
   $("tabPreview").onclick = () => showTab("preview");
   $("tabLog").onclick = () => showTab("log");
-  $("open").onclick = () => (bridge ? bridge.openScad() : $("file").click());
+  $("open").onclick = () => (bridge ? bridge.openFile("model") : $("file").click());
+  $("models").onclick = () => (bridge ? bridge.openBrowser() : window.open("https://www.printables.com/model", "_blank"));
   $("file").onchange = (e) => {
     const f = e.target.files[0];
-    if (f) f.text().then((t) => { setCode(t, f.name); setStatus("Opened " + f.name); });
+    if (f && /\.scad$/i.test(f.name)) f.text().then((t) => { setCode(t, f.name); setStatus("Opened " + f.name); });
+    else if (f) f.arrayBuffer().then((b) => openModelBytes(new Uint8Array(b), f.name));
     e.target.value = "";
   };
   const sel = $("examples");

@@ -1,10 +1,45 @@
 # SCAD to STL (Android)
 
 Type or open OpenSCAD code on your phone, tap **Render**, preview the model, and
-**Save STL**. Then, for a Bambu Lab P1P or P1S, **Print** slices the model on the phone and
+**Save STL**. Or open an STL, 3MF or ZIP, or grab one from the big model sites with
+**Models**. Then, for a Bambu Lab P1P or P1S, **Print** slices the model on the phone and
 either saves the print file or sends it to the printer over Wi-Fi.
 
-Rendering and slicing run on the device. The only network traffic is to your printer.
+Rendering and slicing run on the device. Network traffic goes to your printer and to the
+model sites you open in **Models**.
+
+## Models: browsing Printables, MakerWorld, Thingiverse, Cults3D, Thangs, MyMiniFactory
+
+**Models** opens those sites inside the app. Pick the site and **Free only**, **All** or
+**Paid only** at the top; the filter hides result cards that show (or lack) a price or a
+paid-only badge, and Cults3D also gets its own free-only search. Downloading a model there
+(the STL / 3MF / ZIP link, Thingiverse's "Download all files", or an "Open in PrusaSlicer /
+OrcaSlicer / Cura" button) brings it straight back to the preview. ZIPs open their largest
+STL or 3MF; 3MF projects from Bambu Studio and OrcaSlicer keep their parts' positions.
+Sites that need you to sign in for downloads keep you signed in between visits. A site may
+show a "checking your browser" page first; complete it once and carry on.
+
+## Scale and imported profiles
+
+In the slice screen, **Scale %** resizes the model before slicing (it must still fit the
+256 mm bed). **Profile: Import** reads a profile from another slicer and fills in layer
+height, infill, walls, temperatures, supports and brim:
+
+- Cura: `.curaprofile` or `.inst.cfg`. Its other settings are passed to the slicing engine
+  as well, except machine, placement and start/end G-code settings.
+- PrusaSlicer / SuperSlicer: an exported `.ini` config or config bundle.
+- OrcaSlicer / Bambu Studio: a process or filament preset `.json`.
+
+The import lists the settings it could not use. **Clear** goes back to the app's own settings.
+
+## AMS
+
+With the printer's IP and access code filled in, **Read AMS** shows each slot's filament
+type, colour and remaining amount. Tapping a slot prints from it (and switches the filament
+setting to PLA or PETG when the slot holds one of those). **Load selected slot** and
+**Unload filament** ask the printer to change filament; the printer heats the nozzle to the
+temperature in the slice settings. Like starting prints, this needs LAN-only mode with
+Developer Mode on.
 
 ## Using it
 

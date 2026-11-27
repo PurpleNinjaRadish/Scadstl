@@ -45,14 +45,19 @@ public class MainActivity extends Activity {
     private static final String START_URL = "https://" + HOST + "/index.html";
     private static final int REQ_SAVE = 1;
     private static final int REQ_OPEN = 2;
+    private static final int REQ_BROWSE = 3;
     private static final int MAX_SCAD_BYTES = 4 * 1024 * 1024;
+    private static final long MAX_MODEL_BYTES = 300L * 1024 * 1024;
+    /** Where an opened or downloaded model / profile waits until the page fetches /__opened. */
+    static final String OPENED_FILE = "opened.bin";
 
     private WebView web;
     private File dataFile;         // bytes handed over by the page, waiting to be saved or sent
     private OutputStream dataOut;  // open while the page is sending chunks
     private String dataName = "model.stl";
     private boolean pageReady;     // true once index.html has loaded
-    private Uri pendingOpen;       // .scad file handed to us before the page was ready
+    private Uri pendingOpen;       // file handed to us before the page was ready
+    private String openPurpose = "model"; // what the page asked the picker for: "model" or "profile"
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,7 +87,7 @@ public class MainActivity extends Activity {
         Uri uri = viewUri(intent);
         if (uri == null) return;
         if (pageReady) {
-            new Thread(() -> readScad(uri)).start();
+            new Thread(() -> readIncoming(uri, "model")).start();
         } else {
             pendingOpen = uri;
         }
@@ -120,6 +125,14 @@ public class MainActivity extends Activity {
             if (path.contains("..")) {
                 return error(404, "Not Found");
             }
+            if (path.equals("/__opened")) {
+                try {
+                    return new WebResourceResponse("application/octet-stream", null,
+                            new FileInputStream(new File(getCacheDir(), OPENED_FILE)));
+                } catch (IOException e) {
+                    return error(404, "Not Found");
+                }
+            }
             try {
                 InputStream in = getAssets().open("www" + path);
                 String mime = mimeOf(path);
@@ -136,7 +149,7 @@ public class MainActivity extends Activity {
             final Uri uri = pendingOpen;
             pendingOpen = null;
             if (uri != null) {
-                new Thread(() -> readScad(uri)).start();
+                new Thread(() -> readIncoming(uri, "model")).start();
             }
         }
 
@@ -200,8 +213,10 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Picks a file: purpose "model" (.scad, .stl, .3mf, .zip) or "profile" (slicer profile). */
         @JavascriptInterface
-        public void openScad() {
+        public void openFile(String purpose) {
+            openPurpose = "profile".equals(purpose) ? "profile" : "model";
             runOnUiThread(() -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -248,6 +263,25 @@ public class MainActivity extends Activity {
                     callPage("pc", "error", "Test failed: " + e);
                 }
             }).start();
+        }
+
+        /** Opens the model-site browser; a model downloaded there comes back as fileReady. */
+        @JavascriptInterface
+        public void openBrowser() {
+            runOnUiThread(() -> startActivityForResult(
+                    new Intent(MainActivity.this, BrowserActivity.class), REQ_BROWSE));
+        }
+
+        /** Reads the AMS slots and reports them as printer("ams", json). */
+        @JavascriptInterface
+        public void printerAms(String json) {
+            new Thread(() -> readAms(json)).start();
+        }
+
+        /** Publishes a command (load / unload filament) and reports amsDone / amsError. */
+        @JavascriptInterface
+        public void printerCommand(String json) {
+            new Thread(() -> sendCommand(json)).start();
         }
 
         @JavascriptInterface
@@ -339,6 +373,51 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void readAms(String json) {
+        try {
+            JSONObject cfg = new JSONObject(json);
+            BambuLink link = new BambuLink(cfg.getString("host"), cfg.getString("code"));
+            String serial = cfg.optString("serial", "");
+            if (serial.isEmpty()) {
+                serial = link.fetchSerial();
+                callPage("printer", "serial", serial);
+            }
+            String report = link.requestStatus(serial, 10000);
+            if (report == null) {
+                callPage("printer", "amsError", "The printer did not send its status. Check that it is on and idle.");
+                return;
+            }
+            callPage("printer", "ams", AmsReport.slots(report).toString());
+        } catch (BambuLink.LinkException e) {
+            callPage("printer", "amsError", e.getMessage());
+        } catch (IOException | GeneralSecurityException | JSONException | RuntimeException e) {
+            callPage("printer", "amsError", "Reading the AMS failed: " + e);
+        }
+    }
+
+    private void sendCommand(String json) {
+        try {
+            JSONObject cfg = new JSONObject(json);
+            BambuLink link = new BambuLink(cfg.getString("host"), cfg.getString("code"));
+            String serial = cfg.optString("serial", "");
+            if (serial.isEmpty()) {
+                serial = link.fetchSerial();
+                callPage("printer", "serial", serial);
+            }
+            BambuLink.Reply reply = link.publish(serial, cfg.getString("publish"), cfg.getString("command"), 8000);
+            if (reply.result == null || "success".equals(reply.result)) {
+                callPage("printer", "amsDone", "Sent. Watch the printer's screen while it changes filament.");
+            } else {
+                String why = reply.reason == null || reply.reason.isEmpty() ? "" : " (" + reply.reason + ")";
+                callPage("printer", "amsError", "The printer refused the command" + why + ".");
+            }
+        } catch (BambuLink.LinkException e) {
+            callPage("printer", "amsError", e.getMessage());
+        } catch (IOException | GeneralSecurityException | JSONException | RuntimeException e) {
+            callPage("printer", "amsError", "Sending failed: " + e);
+        }
+    }
+
     private void testPrinter(String json) {
         try {
             JSONObject cfg = new JSONObject(json);
@@ -386,6 +465,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (handleBrowserResult(requestCode, resultCode, data)) return;
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             return;
         }
@@ -393,7 +473,72 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_SAVE) {
             new Thread(() -> writeData(uri)).start();
         } else if (requestCode == REQ_OPEN) {
-            new Thread(() -> readScad(uri)).start();
+            final String purpose = openPurpose;
+            new Thread(() -> readIncoming(uri, purpose)).start();
+        }
+    }
+
+    /** Fixes up onActivityResult for the browser, which returns a name instead of a Uri. */
+    private boolean handleBrowserResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQ_BROWSE) return false;
+        if (resultCode == RESULT_OK && data != null) {
+            String name = data.getStringExtra(BrowserActivity.EXTRA_NAME);
+            callPage("fileReady", "model", name != null ? name : "model.stl");
+        }
+        return true;
+    }
+
+    /**
+     * Reads a picked or shared file. OpenSCAD source goes to the editor; anything else (STL,
+     * 3MF, ZIP, slicer profiles) is kept in the cache for the page to fetch from /__opened.
+     */
+    private void readIncoming(Uri uri, String purpose) {
+        String name = displayName(uri);
+        boolean scad = "model".equals(purpose)
+                && (name == null || name.toLowerCase(java.util.Locale.ROOT).endsWith(".scad")
+                    || !name.matches("(?i).*\\.(stl|3mf|zip)$"));
+        if (scad && (name == null || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".scad"))) {
+            // Unknown name: senders that hide it. Treat it as a model if it does not look like text.
+            scad = looksLikeText(uri);
+        }
+        if (scad) {
+            readScad(uri);
+            return;
+        }
+        File out = new File(getCacheDir(), OPENED_FILE);
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             OutputStream o = new BufferedOutputStream(new FileOutputStream(out))) {
+            if (in == null) throw new IOException("cannot open file");
+            byte[] buf = new byte[65536];
+            long total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                o.write(buf, 0, n);
+                total += n;
+                if (total > MAX_MODEL_BYTES) throw new IOException("file is too large");
+            }
+        } catch (IOException | SecurityException e) {
+            callPage("failed", "Open failed: " + e.getMessage());
+            return;
+        }
+        callPage("fileReady", purpose, name != null ? name : "model.stl");
+    }
+
+    private boolean looksLikeText(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return true;
+            byte[] head = new byte[512];
+            int n = in.read(head);
+            if (n >= 4 && head[0] == 'P' && head[1] == 'K') return false; // ZIP / 3MF
+            String text = new String(head, 0, Math.max(0, n), StandardCharsets.ISO_8859_1);
+            if (text.startsWith("solid")) return false; // ASCII STL
+            for (int i = 0; i < n; i++) {
+                int c = head[i] & 0xff;
+                if (c < 9 || (c > 13 && c < 32)) return false;
+            }
+            return true;
+        } catch (IOException | SecurityException e) {
+            return true;
         }
     }
 

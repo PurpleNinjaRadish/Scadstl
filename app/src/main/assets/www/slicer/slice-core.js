@@ -29,6 +29,7 @@ export const BED = { x: 256, y: 256, z: 250, excludeX: 18, excludeY: 28 };
 export const DEFAULTS = {
   printer: "P1S", filament: "PLA", plate: PLATES[0], nozzleTemp: 220, bedTemp: 55,
   layerHeight: 0.2, infill: 15, walls: 2, support: "off", brim: false, name: "model",
+  scale: 100, overrides: {},
 };
 
 const round = (v, d) => { const f = 10 ** d; return Math.round(v * f) / f; };
@@ -104,8 +105,8 @@ export function renderTemplate(tpl, ctx) {
 // ---- Mesh ----------------------------------------------------------------------------------
 
 // Centres a binary STL on the bed origin (CuraEngine adds half the bed size itself) and rests
-// it on Z=0. Returns the moved copy and its size.
-export function prepareMesh(bytes, margin = 0) {
+// it on Z=0, after scaling it uniformly by `scale` (1 = as is). Returns the moved copy and its size.
+export function prepareMesh(bytes, margin = 0, scale = 1) {
   if (bytes.byteLength < 84) throw new Error("Model is empty");
   const src = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const n = src.getUint32(80, true);
@@ -113,7 +114,7 @@ export function prepareMesh(bytes, margin = 0) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0, o = 84; i < n; i++, o += 50) {
     for (let k = 0; k < 9; k++) {
-      const v = src.getFloat32(o + 12 + k * 4, true);
+      const v = src.getFloat32(o + 12 + k * 4, true) * scale;
       if (!Number.isFinite(v)) throw new Error("Model has invalid coordinates");
       if (v < lo[k % 3]) lo[k % 3] = v;
       if (v > hi[k % 3]) hi[k % 3] = v;
@@ -133,7 +134,7 @@ export function prepareMesh(bytes, margin = 0) {
   for (let i = 0, o = 84; i < n; i++, o += 50) {
     for (let k = 0; k < 9; k++) {
       const p = o + 12 + k * 4;
-      dst.setFloat32(p, src.getFloat32(p, true) + shift[k % 3], true);
+      dst.setFloat32(p, src.getFloat32(p, true) * scale + shift[k % 3], true);
     }
   }
   return { stl: copy, size, triangles: n };
@@ -218,9 +219,17 @@ export function curaSettings(o) {
   return s;
 }
 
+// Engine settings an imported profile may not override: the printer, where the model sits,
+// the start/end G-code and the values the form itself sets.
+const PROTECTED_OVERRIDE = /^(machine_|mesh_|center_object|material_(bed|print)_temp_(prepend|wait)|.*_gcode$|material_print_temperature|material_bed_temperature|layer_height$|infill_sparse_density$|wall_line_count$|support_enable$|support_type$|adhesion_type$|material_diameter$|relative_extrusion$)/;
+
 export function curaArgs(o, paths) {
   const args = ["slice", "-j", paths.definition, "-o", paths.output];
-  for (const [k, v] of Object.entries(curaSettings(o))) args.push("-s", k + "=" + v);
+  const settings = curaSettings(o);
+  for (const [k, v] of Object.entries(o.overrides || {})) {
+    if (!PROTECTED_OVERRIDE.test(k) && /^[a-z0-9_]+$/.test(k) && /^[^\n\r]*$/.test(String(v))) settings[k] = v;
+  }
+  for (const [k, v] of Object.entries(settings)) args.push("-s", k + "=" + v);
   args.push("-l", paths.model);
   return args;
 }
@@ -661,8 +670,9 @@ export async function slice(stlBytes, options, env, thumbnail) {
   if (!(o.nozzleTemp >= 170 && o.nozzleTemp <= 300)) throw new Error("Nozzle temperature must be 170 to 300 °C");
   if (!(o.bedTemp >= 0 && o.bedTemp <= 110)) throw new Error("Bed temperature must be 0 to 110 °C");
   o.walls = Math.max(1, Math.min(6, Math.round(o.walls)));
+  if (!(o.scale >= 1 && o.scale <= 1000)) throw new Error("Scale must be 1 to 1000 %");
 
-  const mesh = prepareMesh(stlBytes, o.brim ? 6 : 2);
+  const mesh = prepareMesh(stlBytes, o.brim ? 6 : 2, o.scale / 100);
   const log = env.onLog || (() => {});
   const engine = await env.createEngine({ noInitialRun: true, print: log, printErr: log });
   engine.FS.mkdir("/defs");
