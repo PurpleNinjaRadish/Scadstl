@@ -75,6 +75,47 @@
                 <data android:mimeType="application/vnd.ms-pki.stl" />
                 <data android:mimeType="model/3mf" />
                 <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
+                <data android:mimeType="model/step" />
+                <data android:mimeType="model/x-step" />
+                <data android:mimeType="application/step" />
+                <data android:mimeType="application/x-step" />
+                <data android:mimeType="model/iges" />
+                <data android:mimeType="application/iges" />
+            </intent-filter>
+
+            <!-- "Open with": CAD files named .step/.stp/.iges/.igs, whatever type the sender reports. -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.step" />
+                <data android:pathPattern=".*\\..*\\.step" />
+                <data android:pathPattern=".*\\..*\\..*\\.step" />
+                <data android:pathPattern=".*\\.stp" />
+                <data android:pathPattern=".*\\..*\\.stp" />
+                <data android:pathPattern=".*\\..*\\..*\\.stp" />
+                <data android:pathPattern=".*\\.STEP" />
+                <data android:pathPattern=".*\\..*\\.STEP" />
+                <data android:pathPattern=".*\\..*\\..*\\.STEP" />
+                <data android:pathPattern=".*\\.STP" />
+                <data android:pathPattern=".*\\..*\\.STP" />
+                <data android:pathPattern=".*\\..*\\..*\\.STP" />
+                <data android:pathPattern=".*\\.iges" />
+                <data android:pathPattern=".*\\..*\\.iges" />
+                <data android:pathPattern=".*\\..*\\..*\\.iges" />
+                <data android:pathPattern=".*\\.igs" />
+                <data android:pathPattern=".*\\..*\\.igs" />
+                <data android:pathPattern=".*\\..*\\..*\\.igs" />
+                <data android:pathPattern=".*\\.IGES" />
+                <data android:pathPattern=".*\\..*\\.IGES" />
+                <data android:pathPattern=".*\\..*\\..*\\.IGES" />
+                <data android:pathPattern=".*\\.IGS" />
+                <data android:pathPattern=".*\\..*\\.IGS" />
+                <data android:pathPattern=".*\\..*\\..*\\.IGS" />
             </intent-filter>
         </activity>
 

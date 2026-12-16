@@ -116,15 +116,17 @@ difference() {
     return tris.toLocaleString() + " triangles" + dims;
   }
 
-  // Opens a downloaded or picked STL / 3MF / ZIP as the current model.
+  // Opens a downloaded or picked STL / 3MF / STEP / IGES / ZIP as the current model.
   async function openModelBytes(bytes, fileName) {
-    setStatus("Opening " + fileName + "…");
+    setStatus(ModelImport.cadKind(bytes, fileName || "")
+      ? "Converting " + fileName + " to a mesh…" : "Opening " + fileName + "…");
     try {
       const r = await ModelImport.toStl(bytes, fileName);
       baseName = r.name || "model";
       persist();
       const info = showModel(r.stl);
-      setStatus(r.name + ": " + info + (r.others ? " · " + r.others + " more file(s) in the archive" : ""));
+      setStatus(r.name + ": " + info + (r.parts > 1 ? " · " + r.parts + " parts" : "") +
+        (r.others ? " · " + r.others + " more file(s) in the archive" : ""));
       showTab("preview");
     } catch (e) {
       setStatus((e && e.message) || String(e), true);

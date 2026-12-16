@@ -61,7 +61,7 @@ public class BrowserActivity extends Activity {
         {"MyMiniFactory", "https://www.myminifactory.com", "https://www.myminifactory.com/search/?query=%s", "", "/object/[^/?#]+"},
     };
     private static final String[] FILTERS = {"free", "all", "paid"};
-    private static final Pattern MODEL_PATH = Pattern.compile("(?i).*\\.(stl|3mf|zip)$");
+    private static final Pattern MODEL_PATH = Pattern.compile("(?i).*\\.(stl|3mf|zip|step|stp|iges|igs)$");
     private static final Pattern THINGIVERSE_ZIP = Pattern.compile("(?i).*thingiverse\\.com/thing:\\d+/zip$");
     private static final Pattern SLICER_LINK = Pattern.compile("(?i)^(orcaslicer|prusaslicer|bambustudio|cura)://open/?\\?file=(.+)$");
 

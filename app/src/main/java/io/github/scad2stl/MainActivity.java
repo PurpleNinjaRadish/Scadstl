@@ -213,7 +213,7 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** Picks a file: purpose "model" (.scad, .stl, .3mf, .zip) or "profile" (slicer profile). */
+        /** Picks a file: purpose "model" (.scad, .stl, .3mf, .step, .iges, .zip) or "profile" (slicer profile). */
         @JavascriptInterface
         public void openFile(String purpose) {
             openPurpose = "profile".equals(purpose) ? "profile" : "model";
@@ -496,7 +496,7 @@ public class MainActivity extends Activity {
         String name = displayName(uri);
         boolean scad = "model".equals(purpose)
                 && (name == null || name.toLowerCase(java.util.Locale.ROOT).endsWith(".scad")
-                    || !name.matches("(?i).*\\.(stl|3mf|zip)$"));
+                    || !name.matches("(?i).*\\.(stl|3mf|zip|step|stp|iges|igs)$"));
         if (scad && (name == null || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".scad"))) {
             // Unknown name: senders that hide it. Treat it as a model if it does not look like text.
             scad = looksLikeText(uri);
@@ -532,6 +532,7 @@ public class MainActivity extends Activity {
             if (n >= 4 && head[0] == 'P' && head[1] == 'K') return false; // ZIP / 3MF
             String text = new String(head, 0, Math.max(0, n), StandardCharsets.ISO_8859_1);
             if (text.startsWith("solid")) return false; // ASCII STL
+            if (text.trim().startsWith("ISO-10303-21")) return false; // STEP (text, but a model)
             for (int i = 0; i < n; i++) {
                 int c = head[i] & 0xff;
                 if (c < 9 || (c > 13 && c < 32)) return false;

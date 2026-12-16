@@ -1,7 +1,8 @@
 "use strict";
 // Turns downloaded or opened model files into the binary STL the viewer and slicer use:
 // binary or ASCII STL, 3MF (including Bambu/Orca projects whose parts live in separate
-// .model files), and ZIP archives such as Thingiverse's "download all files".
+// .model files), STEP and IGES CAD files (meshed by step-import.js), and ZIP archives such as
+// Thingiverse's "download all files".
 // Also exposes the small ZIP reader that profile import uses for .curaprofile archives.
 (function (root) {
   const td = new TextDecoder();
@@ -152,7 +153,22 @@
   }
 
   // ---- entry point --------------------------------------------------------------------------
-  const MODEL_EXT = /\.(stl|3mf)$/i;
+  const MODEL_EXT = /\.(stl|3mf|step|stp|iges|igs)$/i;
+
+  // "step", "iges" or null.
+  function cadKind(bytes, fileName) {
+    if (/\.(step|stp)$/i.test(fileName)) return "step";
+    if (/\.(iges|igs)$/i.test(fileName)) return "iges";
+    const head = td.decode(bytes.subarray(0, Math.min(bytes.length, 80)));
+    if (/^\s*ISO-10303-21\s*;/.test(head)) return "step";
+    return null;
+  }
+
+  async function cadToStl(bytes, kind) {
+    if (!root.StepImport) throw new Error("Opening STEP and IGES files needs the app");
+    const r = await root.StepImport.toTriangles(bytes, kind);
+    return { stl: trianglesToStl(r.tris), parts: r.parts };
+  }
 
   // Returns {stl, name}. `name` is the model's base name without extension.
   async function toStl(bytes, fileName) {
@@ -164,7 +180,7 @@
       }
       // An archive of models: take the largest STL/3MF in it.
       const inner = entries.filter((e) => MODEL_EXT.test(e.name) && !/__MACOSX/.test(e.name));
-      if (!inner.length) throw new Error("No STL or 3MF file in " + base);
+      if (!inner.length) throw new Error("No STL, 3MF or STEP file in " + base);
       let best = null, bestBytes = null;
       for (const e of inner) {
         const b = await e.read();
@@ -175,13 +191,18 @@
       return r;
     }
     const name = base.replace(/\.[^.]*$/, "") || "model";
+    const kind = cadKind(bytes, base);
+    if (kind) {
+      const r = await cadToStl(bytes, kind);
+      return { stl: r.stl, name, parts: r.parts, cad: kind };
+    }
     if (isBinaryStl(bytes)) return { stl: bytes, name };
     const head = td.decode(bytes.subarray(0, Math.min(bytes.length, 512)));
     if (/^\s*solid\b/.test(head)) return { stl: asciiStl(td.decode(bytes)), name };
-    throw new Error("Not an STL, 3MF or ZIP file: " + base);
+    throw new Error("Not an STL, 3MF, STEP, IGES or ZIP file: " + base);
   }
 
-  const api = { toStl, readZip, isZip, trianglesToStl };
+  const api = { toStl, readZip, isZip, trianglesToStl, cadKind };
   root.ModelImport = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof self !== "undefined" ? self : globalThis);

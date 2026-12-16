@@ -114,7 +114,7 @@
       <pre id="log" class="hidden"></pre>
     </div>
   </section>
-  <input id="file" type="file" accept=".scad,.stl,.3mf,.zip,text/plain" class="hidden">
+  <input id="file" type="file" accept=".scad,.stl,.3mf,.step,.stp,.iges,.igs,.zip,text/plain" class="hidden">
   <input id="profileFile" type="file" accept=".ini,.json,.curaprofile,.cfg" class="hidden">
 
   <section id="sheet" class="hidden">
@@ -215,6 +215,7 @@
     <div class="row"><button id="confirmNo">Cancel</button><button id="confirmYes" class="primary">Start print</button></div>
   </div></div>
 
+  <script src="step-import.js"></script>
   <script src="model-import.js"></script>
   <script src="profiles.js"></script>
   <script src="viewer.js"></script>

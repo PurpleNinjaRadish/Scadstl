@@ -1,12 +1,20 @@
 # SCAD to STL (Android)
 
 Type or open OpenSCAD code on your phone, tap **Render**, preview the model, and
-**Save STL**. Or open an STL, 3MF or ZIP, or grab one from the big model sites with
-**Models**. Then, for a Bambu Lab P1P or P1S, **Print** slices the model on the phone and
+**Save STL**. Or open an STL, 3MF, STEP, IGES or ZIP, or grab one from the big model sites
+with **Models**. Then, for a Bambu Lab P1P or P1S, **Print** slices the model on the phone and
 either saves the print file or sends it to the printer over Wi-Fi.
 
 Rendering and slicing run on the device. Network traffic goes to your printer and to the
 model sites you open in **Models**.
+
+## STEP and IGES (CAD) files
+
+**Open** (or "Open with" from a file manager) also takes `.step`/`.stp` and `.iges`/`.igs`
+files from CAD programs such as Fusion, Onshape, SolidWorks or FreeCAD. They are meshed on
+the phone by OpenCascade (`assets/www/step/`, via occt-import-js) with at most 0.02 mm of
+deviation from the true curved surfaces, converted to millimetres, and assemblies keep each
+part's position. The result behaves like an opened STL: preview, **Save STL** or **Print**.
 
 ## Models: browsing Printables, MakerWorld, Thingiverse, Cults3D, Thangs, MyMiniFactory
 
@@ -139,5 +147,6 @@ With Android Studio: open this folder and press Run. Command line: `./gradlew as
 The app bundles OpenSCAD (GPL-2.0-or-later), CuraEngine (AGPL-3.0-or-later, via cura-wasm)
 and G-code templates from Bambu Studio (AGPL-3.0), so distribute it under the AGPL-3.0.
 The P1S settings profile in `slicer/bambu/` comes from bambox (MIT).
-Cura's printer definitions are LGPL-3.0-or-later. Liberation fonts are under the SIL Open
+Cura's printer definitions are LGPL-3.0-or-later. The STEP/IGES reader is OpenCascade via
+occt-import-js (both LGPL-2.1). Liberation fonts are under the SIL Open
 Font License 1.1.
